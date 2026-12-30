@@ -5,6 +5,7 @@ import 'package:suguna_exam_app/data/services/sessions.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/services/assigment_api_services.dart';
 import '../../../core/services/service_locator.dart';
+import '../../../core/services/tablet_owner.dart';
 import '../../../data/services/store_service.dart';
 
 class LoginController extends GetxController {
@@ -52,9 +53,21 @@ class LoginController extends GetxController {
       );
       return;
     }
+    final owner = await tabletOwner();
+    if (owner != null && owner != enrolment) {
+      Get.snackbar(
+        'Another student',
+        'This tablet belongs to another student.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: const Color(0xFFDC2626),
+        colorText: Colors.white,
+        duration: const Duration(seconds: 3),
+      );
+      return;
+    }
     isLoading.value = true;
     try {
-      final response = await _apiService.login(usernameController.text);
+      final response = await _apiService.login(enrolment);
       if (response['status']) {
         Session.instance.currentUser = response;
         _storage.saveUser(response);
