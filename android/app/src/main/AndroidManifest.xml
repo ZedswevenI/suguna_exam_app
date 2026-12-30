@@ -41,6 +41,8 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- The school's MDM, to tell it that an exam was handed in -->
+        <provider android:authorities="com.z7i.mdm.exam" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

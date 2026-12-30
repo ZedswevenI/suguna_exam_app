@@ -1,3 +1,4 @@
+import 'package:suguna_exam_app/data/services/exam_lock.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -59,6 +60,7 @@ class DiscussionListController extends GetxController {
             // If this was the still-active exam, drop the active flag.
             if (activeExamId == key.replaceFirst('exam_', '')) {
               _storage.removeByKey('active_exam_id');
+              await reportExamFinished(_storage);
             }
           }
         } catch (e) {

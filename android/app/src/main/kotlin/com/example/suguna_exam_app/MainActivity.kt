@@ -1,8 +1,10 @@
 package com.example.suguna_exam_app
 
 import android.app.ActivityManager
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -37,9 +39,38 @@ class MainActivity : FlutterActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val lockCheckInterval = 1500L // Check every 1.5 seconds
 
+    /// True on a school tablet: there the MDM owns the kiosk. If this app also
+    /// started and stopped lock task, stopping it would make Android close the
+    /// app, which was the "crash under MDM" after handing in.
+    private val kioskByMdm: Boolean
+        get() = (getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager)
+            .isLockTaskPermitted(packageName)
+
+    /// Asks the MDM for its exam lock: only this app, no Home button, no
+    /// screenshots. It lasts until [tellMdmFinished], also after a restart.
+    private fun askMdmForExamLock(title: String, minutes: Int): Boolean = try {
+        val extras = Bundle().apply {
+            putString("title", title)
+            putInt("minutes", minutes)
+        }
+        contentResolver.call(Uri.parse("content://com.z7i.mdm.exam"), "start", null, extras)
+            ?.getBoolean("accepted") == true
+    } catch (_: Exception) {
+        false
+    }
+
+    /// Tells the MDM that the student has handed in, so the exam lock ends now
+    /// instead of at the planned end. Does nothing without the MDM.
+    private fun tellMdmFinished(): Boolean = try {
+        contentResolver.call(Uri.parse("content://com.z7i.mdm.exam"), "finish", null, null)
+            ?.getBoolean("accepted") == true
+    } catch (_: Exception) {
+        false
+    }
+
     private val lockMonitor = object : Runnable {
         override fun run() {
-            if (isLockEnabled && ENABLE_LOCK_TASK) {
+            if (isLockEnabled && ENABLE_LOCK_TASK && !kioskByMdm) {
                 val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                 if (isForeground &&
                     activityManager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
@@ -74,14 +105,24 @@ class MainActivity : FlutterActivity() {
                         try {
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         } catch (_: Exception) {}
-                        if (ENABLE_LOCK_TASK) {
+                        if (ENABLE_LOCK_TASK && !kioskByMdm) {
                             try {
                                 startLockTask()
                             } catch (_: Exception) {}
                             handler.removeCallbacks(lockMonitor)
                             handler.postDelayed(lockMonitor, lockCheckInterval)
                         }
-                        result.success(true)
+                        if (kioskByMdm && call.argument<Boolean>("exam") == true) {
+                            // The MDM needs a moment to apply its rules
+                            val title = call.argument<String>("title") ?: ""
+                            val minutes = call.argument<Int>("minutes") ?: 0
+                            Thread {
+                                val locked = askMdmForExamLock(title, minutes)
+                                handler.post { result.success(locked) }
+                            }.start()
+                        } else {
+                            result.success(true)
+                        }
                     }
                     "stopLock" -> {
                         isLockEnabled = false
@@ -100,11 +141,14 @@ class MainActivity : FlutterActivity() {
                         // app is not currently in lock-task mode (e.g. an MDM
                         // policy already exited it). Swallow it so the Flutter
                         // side can continue to navigate.
-                        try {
-                            stopLockTask()
-                        } catch (_: Exception) {}
+                        if (!kioskByMdm) {
+                            try {
+                                stopLockTask()
+                            } catch (_: Exception) {}
+                        }
                         result.success(true)
                     }
+                    "examFinished" -> result.success(tellMdmFinished())
                     "exitApp" -> {
                         // Force-close even while pinned: finish() is ignored
                         // for a lock-task root activity, so leave lock-task
@@ -137,7 +181,7 @@ class MainActivity : FlutterActivity() {
         // Came back to the foreground mid-exam (e.g. MDM launcher relaunched
         // us after Home) — re-enter lock task immediately rather than waiting
         // for the next monitor tick.
-        if (isLockEnabled && ENABLE_LOCK_TASK) {
+        if (isLockEnabled && ENABLE_LOCK_TASK && !kioskByMdm) {
             try {
                 val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                 if (activityManager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
@@ -192,7 +236,7 @@ class MainActivity : FlutterActivity() {
     /// give up), then finishes the task and kills the process.
     private fun forceExit(attempt: Int) {
         val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val locked = am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        val locked = !kioskByMdm && am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
         if (locked && attempt < 10) {
             try {
                 stopLockTask()

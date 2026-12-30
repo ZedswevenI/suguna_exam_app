@@ -183,7 +183,12 @@ class TestPlayerController extends GetxController {
     _unlocked = false;
     _lockStartedAt = DateTime.now();
     try {
-      await _lockChannel.invokeMethod('startLock');
+      await _lockChannel.invokeMethod('startLock', {
+        // Practice papers do not lock the tablet
+        'exam': isExamMode,
+        'title': (selectedQuestions['examName'] ?? '').toString(),
+        'minutes': (totalDurationSeconds / 60).ceil(),
+      });
     } catch (e) {
       print('Lock error: $e');
     }
@@ -1497,12 +1502,17 @@ class TestPlayerController extends GetxController {
         "timestamp": DateTime.now().toIso8601String(),
       });
       storage.removeByKey('active_exam_id');
+      // Told to the MDM on "Back to Home", or at the next start if the app is
+      // closed before that
+      storage.save('mdm_finish_due', true);
       isSubmitting.value = false;
 
       final analysisArgs = <String, dynamic>{
         'examId': Session.instance.currentTestId.replaceAll('exam_', ''),
         'examCode': examCode,
         'examName': (selectedQuestions['examName'] ?? '').toString(),
+        // Old results open the same page; only this one may end the exam lock
+        'justSubmitted': true,
       };
       // Yield a frame so the submitting overlay disappears before the route
       // is torn down (overlay/route teardown race under MDM).

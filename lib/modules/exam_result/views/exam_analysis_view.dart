@@ -146,7 +146,7 @@ class ExamAnalysisView extends StatelessWidget {
               const Spacer(),
               OutlinedButton.icon(
                 onPressed: () async {
-                  // await controller.unlockBeforeExit();
+                  await controller.unlockBeforeExit();
                   await Get.offAllNamed(AppRoutes.discussion);
                 },
                 icon: const Icon(Icons.close_rounded, size: 20),

@@ -13,6 +13,20 @@ class StorageService {
     return _box.read('user');
   }
 
+  /// The student the MDM signed in here, or null.
+  String? get managedStudent => _box.read('managed_student');
+  set managedStudent(String? value) => _box.write('managed_student', value);
+
+  /// Removes everything of the current student. Papers that were completed but
+  /// have not reached the server yet are kept, so they can still be sent.
+  void clearStudent() {
+    for (final key in getAllKeys()) {
+      final value = _box.read(key.toString());
+      if (value is Map && value['pendingSync'] == true) continue;
+      _box.remove(key.toString());
+    }
+  }
+
   void clearUser() {
     _box.remove('user');
   }
@@ -62,9 +76,11 @@ class StorageService {
   void clearAllExceptUser() {
     try {
       final userData = _box.read('user'); // backup user
+      final managed = managedStudent;
       _box.erase(); // 🚨 clears everything
       if (userData != null) {
         _box.write('user', userData); // restore user
+        managedStudent = managed;
       }
       print("✅ Local storage cleared (user preserved)");
     } catch (e) {

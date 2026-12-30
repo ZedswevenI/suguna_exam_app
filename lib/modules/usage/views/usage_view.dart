@@ -56,7 +56,12 @@ class _UsageView extends State<UsageView> {
         ..setNavigationDelegate(
           NavigationDelegate(
             onNavigationRequest: (request) {
-              return NavigationDecision.navigate;
+              // Shows a page from the app itself. Links must not open the web
+              final inside = !request.isMainFrame ||
+                  !request.url.startsWith(RegExp('https?:'));
+              return inside
+                  ? NavigationDecision.navigate
+                  : NavigationDecision.prevent;
             },
           ),
         )

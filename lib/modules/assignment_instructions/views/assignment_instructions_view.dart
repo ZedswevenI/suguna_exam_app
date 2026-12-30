@@ -31,6 +31,14 @@ class _AssignmentInstructionsViewState
     if (html.isEmpty) return;
     final wc = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      // The instructions come as text from the server. A link in them must
+      // not open the web, least of all before an exam
+      ..setNavigationDelegate(NavigationDelegate(
+        onNavigationRequest: (request) =>
+            request.isMainFrame && request.url.startsWith(RegExp('https?:'))
+                ? NavigationDecision.prevent
+                : NavigationDecision.navigate,
+      ))
       ..loadHtmlString(_wrapHtml(html));
     setState(() => _webController = wc);
   }

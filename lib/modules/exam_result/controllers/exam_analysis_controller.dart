@@ -1,3 +1,5 @@
+import 'package:suguna_exam_app/data/services/exam_lock.dart';
+import 'package:suguna_exam_app/data/services/store_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
@@ -11,7 +13,6 @@ import '../../../data/services/sessions.dart';
 /// shape as the full result) and exposes the section/subject breakdown.
 class ExamAnalysisController extends GetxController {
   final _apiService = ServiceLocator.get<AssignmentApiServices>();
-  static const _lockChannel = MethodChannel('exam_lock');
 
   final resultData = Rxn<Map<String, dynamic>>();
   final examInfo = Rxn<Map<String, dynamic>>();
@@ -27,16 +28,17 @@ class ExamAnalysisController extends GetxController {
     }
     // NOTE: we deliberately do NOT call stopLock on init. Under MDM kiosk,
     // stopLockTask() while the analytics view is settling has been seen to
-    // force-close the activity. Instead, release the lock when the user taps
-    // "Back to Home" via [unlockBeforeExit].
+    // force-close the activity. The MDM is told when the user taps
+    // "Back to Home", via [unlockBeforeExit].
     _loadAnalysis();
   }
 
-  /// Call from the "Back to Home" button right before navigating away.
+  /// Call from the "Back to Home" button right before navigating away. The MDM
+  /// may end the exam lock only for a paper the server has just confirmed, not
+  /// when a student looks at the result of an earlier exam.
   Future<void> unlockBeforeExit() async {
-    try {
-      // await _lockChannel.invokeMethod('stopLock');
-    } catch (_) {}
+    if (examInfo.value?['justSubmitted'] != true) return;
+    await reportExamFinished(Get.find<StorageService>());
   }
 
   Future<void> _loadAnalysis() async {

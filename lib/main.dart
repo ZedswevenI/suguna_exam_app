@@ -9,6 +9,7 @@ import 'package:suguna_exam_app/core/routes/route_config.dart';
 import 'package:suguna_exam_app/core/services/assigment_api_services.dart';
 import 'package:suguna_exam_app/core/services/service_locator.dart';
 import 'package:suguna_exam_app/core/theme/app_theme.dart';
+import 'data/services/exam_lock.dart';
 import 'data/services/sessions.dart';
 import 'data/services/store_service.dart';
 
@@ -39,6 +40,8 @@ void main() async {
   ServiceLocator.setupServices();
 
   await _tryMdmSilentLogin();
+  final storage = Get.find<StorageService>();
+  if (storage.read('mdm_finish_due') == true) await reportExamFinished(storage);
 
   runApp(const MyApp());
 }
@@ -53,16 +56,23 @@ Future<void> _tryMdmSilentLogin() async {
     if (enrollmentNumber == null || enrollmentNumber.isEmpty) return;
 
     final storage = Get.find<StorageService>();
-    if (storage.isLoggedIn) return;
+    final previous = storage.managedStudent;
+    if (storage.isLoggedIn) {
+      if (previous == enrollmentNumber) return;
+      // The tablet was given to another student: nothing of the previous one
+      // may be seen or used.
+      if (previous != null) storage.clearStudent();
+    }
 
     final apiService = ServiceLocator.get<AssignmentApiServices>();
     final response = await apiService.login(enrollmentNumber);
     if (response['status'] == true || response['status'] == 'true') {
       Session.instance.currentUser = response;
       storage.saveUser(response);
+      storage.managedStudent = enrollmentNumber;
     }
   } catch (e) {
-    debugPrint('MDM silent login failed: $e');
+    debugPrint('MDM silent login failed: ${e.runtimeType}');
   }
 }
 
